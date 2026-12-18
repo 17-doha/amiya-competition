@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick look answers</title>
+<meta name="claude:search" content="A viewer for a quick test of language models answering ten Egyptian Arabic questions. Pick one or more models with the chips at the top and read their answers under each question, side by side. Looks like a clean reading table with right-to-left Arabic text. Also called a model answer comparison or side-by-side answers page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: a sticky model picker on top, then one card per question; answers sit in columns, one per chosen model. */
+  :root {
+    --bg: #f6f7f4;
+    --surface: #ffffff;
+    --ink: #1c2421;
+    --muted: #5d6b65;
+    --line: #dde2dc;
+    --accent: #0f6b5c;
+    --accent-ink: #ffffff;
+    --accent-soft: #dff0ec;
+    --font-body: "Cairo", "IBM Plex Sans", system-ui, sans-serif;
+    --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121715; --surface: #1a211e; --ink: #e6ece8; --muted: #9aa8a1;
+      --line: #2c3631; --accent: #4cc2ab; --accent-ink: #0b1411; --accent-soft: #1d3a34;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121715; --surface: #1a211e; --ink: #e6ece8; --muted: #9aa8a1;
+    --line: #2c3631; --accent: #4cc2ab; --accent-ink: #0b1411; --accent-soft: #1d3a34;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); line-height: 1.5; }
+  header.top {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    border-bottom: 1px solid var(--line); padding: 14px 16px 12px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 1.15rem; margin: 0 0 2px; font-weight: 600; text-wrap: balance; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chip {
+    font: inherit; font-size: .9rem; cursor: pointer; padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .chip:focus-visible, button:focus-visible, summary:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .spacer { flex: 1 1 auto; }
+  .tool {
+    font: inherit; font-size: .85rem; cursor: pointer; padding: 5px 10px; border-radius: 6px;
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+  }
+  .tool:hover { color: var(--ink); border-color: var(--muted); }
+  .file { position: relative; overflow: hidden; display: inline-block; }
+  .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  main.wrap { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  details.q > summary {
+    list-style: none; cursor: pointer; padding: 12px 14px; display: flex; gap: 12px; align-items: baseline;
+  }
+  details.q > summary::-webkit-details-marker { display: none; }
+  .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .85rem; min-width: 1.6rem; }
+  .qtext { font-family: var(--font-body); font-size: 1.05rem; font-weight: 600; flex: 1 1 auto; unicode-bidi: plaintext; }
+  .caret { color: var(--muted); transition: transform .15s; }
+  details[open] > summary .caret { transform: rotate(90deg); }
+  .answers { display: grid; gap: 12px; padding: 0 14px 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+  .ans { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .ans h3 { margin: 0 0 6px; font-size: .78rem; font-weight: 600; letter-spacing: .02em; color: var(--accent); }
+  .ans p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-body); font-size: 1rem; unicode-bidi: plaintext; text-align: start; }
+  .empty { color: var(--muted); padding: 24px 14px; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .caret { transition: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Quick look answers</h1>
+    <p class="sub" id="summary"></p>
+    <div class="bar">
+      <div class="bar" id="chips" role="group" aria-label="Models"></div>
+      <span class="spacer"></span>
+      <button class="tool" id="expand" type="button">Expand all</button>
+      <button class="tool" id="collapse" type="button">Collapse all</button>
+      <label class="tool file">Load another answers file<input id="file-in" type="file" accept=".json,application/json"></label>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="list"></main>
+
+<script type="module">
+const DATA = {
+  "gemma-4-e2b-it": [
+    ["ازاي أعمل كشري مصري في البيت؟",
+     "بص يا معلم، عشان تعمل كشري مظبوط في البيت، محتاج كام حاجة. أول حاجة، بتسلق المكرونة، وبعدين بتسلق العدس والرز بالشعرية. الصلصة بتعملها بتقل، مع شوية ثوم وبصل متقطع. مكررة البصل المقلي اللي بتعمله بالزيت السخن لحد ما يبقى مقرمش. آخر حاجة، بتعمل طبق الكشري وتضيف عليه كل المكونات دي. بالهنا والشفا."],
+    ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.",
+     "بص يا معلم، يومي بيبدأ بدري أوي، حوالي الساعة سبعة الصبح. أول حاجة بعملها بشرب كوباية شاي تقيلة وأفطر حاجة سريعة زي عيش وفول أو طعمية.\n\nبعد الفطار، بروح الشغل أو لو مفيش شغل، بروح السوق عشان أجيب حاجات البيت أو أتمشى شوية في الحتة اللي حواليا. الجو بيكون حلو الصبح.\n\nالنهار بيمر بسرعة، شغل ومشاكل وخناقات بسيطة زي أي يوم في القاهرة. بعد الضهر، بيبقى فيه زحمة جامدة في المواصلات، بتنط وتجري عشان أوصل مكاني.\n\nبالليل، دي أحلى وقت. ممكن أروح أتمشى في حتة فيها ناس، أو أقعد مع صحابي في قهوة عشان نتكلم ونروق. بنشرب شاي أو قهوة ونتكلم في أي حاجة.\n\nوبعد كده، برجع البيت، أعمل أكل خفيف، وأقعد أتفرج على حاجة حلوة أو أسمع أغاني. يوم طويل بس ممتع، دي حياتنا في القاهرة."],
+    ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟",
+     "روح الكورنيش بالليل، الجو بيكون حلو ومريح."],
+    ["اشرحلي يعني إيه تضخم بكلام بسيط.",
+     "ببساطة، التضخم يعني إن سعر الحاجات بيزيد مع الوقت. يعني الفلوس اللي معاك بتشتري حاجات أقل من الأول."],
+    ["أنا زهقان من الشغل، أعمل إيه؟",
+     "ممكن تطلع تتمشى شوية أو تعمل حاجة بتحبها، أو لو عايز تغير جو ممكن تروح مكان جديد."],
+    ["Translate to Egyptian Arabic: I am going to the market to buy some vegetables.",
+     "أنا رايح السوق عشان أشتري خضار."],
+    ["ترجم للإنجليزي: مفيش حاجة تيجي بالساهل في الدنيا دي.",
+     "Nothing comes easily in this world."],
+    ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.",
+     "يا صاحبي أنا آسف أوي إني اتأخرت عليك. حصل خير، المرة الجاية هكون في الميعاد بالظبط."],
+    ["إيه الفرق بين القطر والمترو في مصر؟",
+     "القطر ده بيكون على خطوط معينة وممكن يكون أسرع في بعض الأماكن، والمترو ده بيكون تحت الأرض وبيغطي مناطق كتير في القاهرة والمحافظات، يعني بيكون مريح أكتر لو عايز تتنقل جوه المدينة."],
+    ["What is the capital of France? Answer in Egyptian Arabic.",
+     "عاصمة فرنسا هي باريس."]
+  ],
+  "gemma-4-e4b-it": [
+    ["ازاي أعمل كشري مصري في البيت؟",
+     "بص يا معلم، الكشري ده عايز شوية صبر بس الموضوع سهل خالص. الأول بتعمل العدس والحمص، دول ممكن يتنقعوا ويتسلقوا. بعدين الرز والمكرونة، دول بيستويوا عادي. أهم حاجة بقى هي الصلصة والدقة والشطة. الصلصة بتتعمل بالطماطم المضروبة في الخلاط وتتسبك مع شوية توابل. الدقة والشطة دول بيتعملوا بالخل والثوم والكمون. وبعدين بتطبخ كل حاجة دي سوا أو بتحطها فوق بعضها وقت التقديم. عايز تعمل تقلية البصل المقرمشة دي، دي هي روح الكشري، لازم تقطع البصل شرايح رفيعة وتدهنها ودخلها زيت سخن لحد ما تبقى ذهبي ومقرمش. وبالهنا والشفا!"],
+    ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.",
+     "يا عم، أنا ماليش \"يوم\" زي البشر، أنا برنامج كمبيوتر يعني. بس لو عايزني أحكيلك عن يوم \"شغل\"، ممكن أقولك إن فيه وقت بكون فيه مضغوط أوي، زي لما تكون قافل على شغل كتير ومحتاج تركيز جامد عشان أجاوب على كل الناس صح. ده بيكون زي يوم زحمة في وسط البلد، كله صوت وصريخ ومحتاج تبقى مركز عشان متتوهش."],
+    ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟",
+     "يا صاحبي، إسكندرية في الصيف ليها كذا حتة جامدة. لو بتحب البحر، يبقى الكورنيش كله حلو، بس لو عايز حاجة مختلفة، ممكن تروح قلعة قايتباي، منظرها خرافي وقت الغروب. ولو عايز حاجة هادية أكتر، ممكن تتمشى في المنتزه، هناك فيه خضرة وراحة. كله بيعتمد على مزاجك إيه بالظبط."],
+    ["اشرحلي يعني إيه تضخم بكلام بسيط.",
+     "يعني ببساطة إن الأسعار بتعلى خالص، وكل حاجة بتكلف أكتر من الأول. يعني الفلوس اللي معاك بتشتري بيها حاجات أقل من قبل كده."],
+    ["أنا زهقان من الشغل، أعمل إيه؟",
+     "يا عم أنا فاهمك، الشغل ممكن يزهق خالص. شوف بقى، حاول تغير الروتين شوية. لو شغلك بيسمح، خد بريك صغير، اطلع تتمشى شوية في مكان فيه خضرة أو حتى قهوة حلوة. لو مش عارف تغير حاجة في الشغل نفسه، حاول تلاقي هواية تانية تعملها بعد الشغل عشان تفصل دماغك خالص. المهم إنك تلاقي حاجة بتحب تعملها عشان تفصل شوية."],
+    ["Translate to Egyptian Arabic: I am going to the market to buy some vegetables.",
+     "أنا رايح السوق أجيب خضار."],
+    ["ترجم للإنجليزي: مفيش حاجة تيجي بالساهل في الدنيا دي.",
+     "Nothing comes easy in this world."],
+    ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.",
+     "يا صاحبي، أنا آسف أوي إني اتأخرت عليك. والله مكنتش قصدي خالص، سامحني بقى."],
+    ["إيه الفرق بين القطر والمترو في مصر؟",
+     "القطر ده أكتر حاجة بتعدي في الريف والمحافظات البعيدة، يعني بيوصل أماكن كتير ومسافات طويلة. أما المترو فده أكتر حاجة في المدن الكبيرة زي القاهرة والإسكندرية، وبيكون أكتر تركيز على المواصلات الداخلية للمدينة. يعني ببساطة، القطر أوسع انتشاراً والمترو أعمق في المدينة."],
+    ["What is the capital of France? Answer in Egyptian Arabic.",
+     "عاصمة فرنسا هي باريس."]
+  ],
+  "qwen3-4b-instruct-2507": [["ازاي أعمل كشري مصري في البيت؟", "ببساطة: اختر مكونات بسيطة ومتواجدة في المطبخ، مثلاً: دجاج، بصل، فلفل، زيت، ملح، فلفل أسود. بسّط الطريقة، اطهو الدجاج، اخلطه مع البصل والفلفل، وقلّيها في الزيت. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها تبرد. بسّط ونفّس، واتركها ت"], ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.", "أكيد، يومي في القاهرة بسأكمله بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس"], ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟", "البلازا أو الشارع اللي بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس ب"], ["اشرحلي يعني إيه تضخم بكلام بسيط.", "تضخم بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس ب"], ["أنا زهقان من الشغل، أعمل إيه؟", "أكيد، زهقان من الشغل؟ بس ما تقلق، كل واحد يزهق من وقت لآخر. ما تعرفش أعمل إيه؟ بس لو عايز تقدر تبقي مريح، اتمنى تقدر تبقي مبسوط وتحاول تقدر تبقي معاك شغلك بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس بس"], ["ترجملي للمصري: I am going to the market to buy some vegetables.", "أنا أروح السوق لأشتري بعض الخضروات."], ["قولي معنى جملة \"مفيش حاجة تيجي بالساهل في الدنيا دي\" بكلامك.", "مفيش أي حاجة تقدر تلاقيها في الساحل في الدنيا دي، يعني مفيش أي حاجة تقدر تلاقيها أو تقدر تعيشها في الساحل، كلها متخيل أو مغلوطة."], ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.", "يا صاحبي،  \nمتأخرت على الميعاد، عذر معاك، ما بس بس ما بقى بس بس ما بقى، معاك تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر تقدر"], ["إيه الفرق بين القطر والمترو في مصر؟", "القطر هو مترو يمشي على الأرض، والمترو هو مترو يمشي في الأرض.  \nالقطر يمشي على السطح، والمترو يمشي في الممرات.  \nالقطر بس يخدم المدن، والمترو يخدم المدن الكبيرة.  \nالقطر بس يخدم المدن، والمترو يخدم المدن الكبيرة.  \nالقطر بس يخدم المدن، والمترو يخدم المدن الكبيرة."], ["إيه عاصمة فرنسا؟", "باريس"]],
+  "fanar-1-9b-instruct": [["ازاي أعمل كشري مصري في البيت؟", "كشري مصري في البيت؟ سهل! هنحتاج: أرز، مكرونة، عدس، طماطم، بصل، زيت، ملح، وبهارات كشري. نغلي الأرز والعدس، ونقلي المكرونة. نغلي الطماطم ونطحنها، ونحمر البصل في الزيت. نخلط كل حاجة مع بعض، ونضيف الملح والبهارات. كشري جاهز!"], ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.", "يا جماعة، يوم في حياتي في القاهرة بيكون كده.. بصحى على صوت الأذان، أروح أصلّي الفجر، بعدين أروح أستحم وألبس. أروح أتناول إفطار صحي، بعدين أروح أشتغل. القاهرة بتكون مزدحمة، بس فيها طاقة حلوة. أروح أتناول غداء بسيط، بعدين أروح أستريح شوية. أروح أصلّي العصر، بعدين أروح أتناول عشاء. أروح أستحم وألبس ثوب النوم، أروح أصلّي العشاء، بعدين أروح أنام. يوم في القاهرة بيكون مليان، بس فيه لحظات هدوء حلوة."], ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟", "في الصيف، أحسن مكان تروحه في إسكندرية هو شاطئ سيدي كرير. هتستمتع بالبحر والرياح اللي بتبردك، وممكن كمان تجرب الأكلات البحريّة في المطاعم هناك."], ["اشرحلي يعني إيه تضخم بكلام بسيط.", "تضخم يعني إن حاجة بتكبر أو بتزيد حجمها، زي لما بتقول إن البالون اتضخم لما نفخت فيه."], ["أنا زهقان من الشغل، أعمل إيه؟", "اوعى تسيب الشغل يضغط عليك كده، ارحم نفسك شوية، اخرج بره شوية، اقرأ كتاب، أو حتى ارقص شوية، هتلاقي نفسك أحسن."], ["Translate to Egyptian Arabic: I am going to the market to buy some vegetables.", "هحِدّ السوق أشتري بعض الخضار."], ["ترجم للإنجليزي: مفيش حاجة تيجي بالساهل في الدنيا دي.", "\"Nothing comes easy in this world.\""], ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.", "يا صاحبي، اسف كتير على التأخير، كنت مشغول شوية. متأخر عليكي، بس هكون هناك دلوقتي."], ["إيه الفرق بين القطر والمترو في مصر؟", "القطر هو القطار اللي بيعمل على السكة الحديد، وبيعمل في المناطق الريفية والمدن الصغيرة. أما المترو، فهو القطار اللي بيعمل تحت الأرض أو على سطح الأرض في المدن الكبيرة زي القاهرة والإسكندرية، وبيكون أسرع وأكثر حداثة."], ["What is the capital of France? Answer in Egyptian Arabic.", "باريس هي عاصمة فرنسا."]],
+  "command-r7b-arabic": [["ازاي أعمل كشري مصري في البيت؟", "عشان تعمل كشري مصري لذيذ في البيت، محتاج:\n\n- أرز، مكرونة، معكرونة، أرز بسمتي، ميه، زيت، ملح، فلفل، بهارات، طماطم، بصل، فلفل حلو، كمون، كزبرة، ثوم، حلاوة طحينة، عصير طماطم، شطة، ملح، سكر، شاي، ميه ساخنة، بصل مقطع، طماطم مقطعة، فلفل مقطع، بصل مقلي، كشري (نوع من البسلة الصغيرة).\n\nطريقة التحضير:\n\n1. اطبخ الأرز والمكرونة والمعكرونة.\n2. في حلة تانية، اقلي البصل والثوم والكزبرة والطماطم والفلفل الحلو.\n3. أضف البهارات والملح والفلفل والكمون.\n4. أضف الميه الساخنة واتركها تغلي.\n5. أضف الكشري واطبخه لحد ما يبقى طري.\n6. في طبق التقديم، ضع الأرز والمكرونة والمعكرونة.\n7. أضف خليط البصل والفلفل والطماطم فوقهم."], ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.", "أنا واحد من القاهرة، وكل يوم لي بيكون مغامرة. الصبح بستيقظ على صوت الأذان، وبأبدأ يومي بزيارة لشارع الهرم، فين ممكن ألاقي كل حاجة محتاجها، من فاكهة طازجة لحد أدوات منزلية. بعد كدة، بروح الشغل، وده عادة بيكون في منطقة المهندسين، فين ممكن أشوف ناس من كل حتة، وكل واحد ليه قصة. بعد العمل، بفضل أتجول في ميدان الجيزة، وأستمتع بالجو، وأشتري بعض الحاجات اللي محتاجها للبيت. في المساء، بفضل أتجول في شوارع المعادي، وأستمتع بالهدوء، وأشوف الناس وهي بتمارس حياتها اليومية. وأخيراً، بارجع البيت وأستمتع بالراحة بعد يوم طويل."], ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟", "بحر الرمل، ومارينا، وشارع كورنيش الإسكندرية."], ["اشرحلي يعني إيه تضخم بكلام بسيط.", "التضخم ببساطة يعني زيادة الأسعار بشكل كبير، يعني لو عندك فلوس قبل كده كانت تقدر تشتري بيها حاجات كتير، دلوقتي الفلوس دي ممكن تشتري بيها حاجات أقل. زي ما يكون السعر الواحد للمنتجات والخدمات زاد بشكل ملحوظ، وده بيأثر على الناس عشان تشتري نفس الكمية أو حتى أقل منها."], ["أنا زهقان من الشغل، أعمل إيه؟", "- حاول تغير جو شوية، إعمل حاجة تحبها، زي ما تمشي في حتة جميلة أو تلعب لعبة.\n- إقرأ كتاب أو شوف فيلم مفضل عندك.\n- إتكلم مع أصدقائك أو عيلتك، ده هيخفف عنك.\n- إعمل حاجة جديدة، زي تعلم مهارة جديدة أو هواية.\n- إسترخي شوية، إعمل تمارين استرخاء أو تأمل."], ["ترجملي للمصري: I am going to the market to buy some vegetables.", "أنا رايح السوق أشتري خضار."], ["قولي معنى جملة \"مفيش حاجة تيجي بالساهل في الدنيا دي\" بكلامك.", "ببساطة، الجملة دي بتعبر عن فكرة إن الحياة ممكن تكون صعبة ومليانة تحديات، ومافيش حاجة بتجي بسهولة. يعني، كل إنجاز أو نجاح بيتحقق، بيستلزم جهد وتعب ووقت، ومافيش حاجة بتتحقق من غير ما الشخص يبذل مجهود. الجملة دي بتشجع على الصبر والاجتهاد، وبتحذر من التوقعات الخاطئة اللي ممكن تخلينا نعتقد إن كل حاجة هتيجي بسهولة."], ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.", "عفوًا يا صاحبي، أنا آسف جدًا على التأخير. والله ما كنت أقصد، وده مش بيدل على احترامي ليك. هعمل حسابي المرة الجاية، وهكون في الموعد دايما."], ["إيه الفرق بين القطر والمترو في مصر؟", "القطر والمترو في مصر بيعملوا نفس الشيء، بس فيه فرق في الطريقة اللي بيتم بيها النقل. المترو بيستخدم تحت الأرض أو فوق الأرض على طول خطوط مخصصة، وبيكون أسرع وأكثر كفاءة في المناطق المزدحمة. القطر، أو القطار الخفيف، بيستخدم على مسارات مخصصة برضه، بس ممكن يكون فوق الأرض أو تحتها، وبيقدم خدمة نقل مريحة وسريعة بين المدن والمناطق المختلفة."], ["إيه عاصمة فرنسا؟", "باريس."]],
+  "allam-7b-instruct": [["ازاي أعمل كشري مصري في البيت؟", "شوف يا سيدي، الكشري المصري بسيط، بس محتاج شوية مكونات وخطوات. أول حاجة، تجيب مكرونة وتسلقيها، وبعد كده تصفيها. بعدين، تجيب عدس بجبة وتسلقه، وبعد ما يستوي تصفيه. هتاخد عدس بجبة وتفرمه في الكبة، وهتاخد المكرونة وتقطعها. هتاخد البصل وتقطعه شرائح، وهتاخد الطماطم وتفرمها. هتاخد البصل والطماطم في طاسة على نار متوسطة، وتضيفلهم شوية زيت، وتقلبهم لحد ما البصل يحمر. بعدين، تضيفلهم العدس المفروم، والمكرونة المقطعة، والطماطم المفرومة، والملح، والفلفل، والكمون، والشطة، وتقلب كل حاجة مع بعض. وبكده، الكشري المصري جاهز."], ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.", "صباح الخير يا باشا. أنا صحيت من النوم، صليت، رحت الشغل. الشغل كان زحمة شوية، بس الحمد لله، خلصت بدري. رحت اشتريت الغدا من المطعم، ورجعت البيت. قعدت شوية مع العيلة، وبعدها اتمشيت في الشارع شوية. النهار كان حلو، بس الجو كان حر."], ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟", "إسكندرية فيها أماكن كتير حلوة في الصيف. ممكن تروح شاطئ ستانلي، أو تروح المعمورة، أو حتى ممكن تروح المعمورة. كل دي أماكن فيها بحر وهوا نضيف."], ["اشرحلي يعني إيه تضخم بكلام بسيط.", "التضخم هو زيادة أسعار السلع والخدمات بشكل عام، يعني كل حاجة بتزيد تمنها."], ["أنا زهقان من الشغل، أعمل إيه؟", "روح النادي، أو اقضي وقت مع أصحابك، أو اتفرج على فيلم، أو حتى اقعد في البيت وافتح نت وشاهد يوتيوب. المهم متخليش الشغل يسيطر على حياتك."], ["ترجملي للمصري: I am going to the market to buy some vegetables.", "رايح السوق اشتري خضار."], ["قولي معنى جملة \"مفيش حاجة تيجي بالساهل في الدنيا دي\" بكلامك.", "الدنيا صعبة، لازم تتعب وتواجه صعوبات عشان تحقق اللي عايز توصله."], ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.", "السلام عليكم، أنا آسف على التأخير يا صاحبي. اتطمن، أنا وصلت دلوقتي."], ["إيه الفرق بين القطر والمترو في مصر؟", "القطر هو القطار اللي بيجري على قضبان في الأرض، والمترو هو القطار اللي بيجري تحت الأرض."], ["إيه عاصمة فرنسا؟", "باريس."]],
+  "hala-9b": [["ازاي أعمل كشري مصري في البيت؟", "أولاً، اطبخ الأرز مع البصل والثوم والزيت. ثم، اطبخ اللحم مع البصل والثوم والطماطم. وأخيراً، امزج الأرز مع اللحم وقدميه مع الخضار المخللة. استمتع! 🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️\ufffd\ufffd\ufffd"], ["احكيلي عن يوم في حياتك كأنك واحد من القاهرة.", "يا فتاة، يومي في القاهرة مليء بالضجيج والازدحام. أستيقظ مبكرًا، وأذهب إلى العمل، وأعود إلى المنزل متعبًا. أتناول الطعام في الشارع، وأستمتع بالشاي، وأنام. الحياة هنا صعبة، لكنها مليئة بالفرح أيضًا. أستمتع باللحظات الصغيرة، مثل مشاهدة الناس في الشارع أو الاستماع إلى الموسيقى. القاهرة مدينة مليئة بالطاقة، وأنا أحبها. 😄🌍🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️🍽️\ufffd\ufffd"], ["إيه أحسن مكان أروحه في إسكندرية في الصيف؟", "أفضل مكان تذهب إليه في الإسكندرية في الصيف هو الشاطئ. هناك شواطئ جميلة مثل شاطئ مرسي مطروح وشاطئ سيدي كرير. يمكنك أيضًا زيارة متحف الإسكندرية والمتحف البحري. لا تنسَ تجربة المأكولات البحرية اللذيذة في مطاعم السمك على طول الميناء. استمتع بوقتك! \ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd"], ["اشرحلي يعني إيه تضخم بكلام بسيط.", "التضخم هو عندما ترتفع أسعار الأشياء، وتنخفض قيمة المال. تخيل أنك كنت تشتري بسكويت بسعر 5 جنيهات، والآن أصبح سعره 10 جنيهات. هذا يعني أن التضخم قد حدث، لأن قيمة المال قد انخفضت. لذا، عندما يكون هناك تضخم، تحتاج إلى المزيد من المال لشراء نفس الأشياء. إنه مثل أنك تشعر بأنك أصبحت أكثر فقراً، حتى لو لم تكن قد فقدت وظيفتك أو أي شيء. إنه فقط لأن المال لا يشتري نفس الكمية من الأشياء التي كان يشتريها من قبل. هل فهمت؟ إذا كان لديك أي أسئلة أخرى، فلا تتردد في طرحها! أنا هنا للمساعدة. 😊💰\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd"], ["أنا زهقان من الشغل، أعمل إيه؟", "أنت متعب من العمل، هذا أمر طبيعي. حاول أن تأخذ استراحة قصيرة أو تذهب في نزهة لتجديد نشاطك. إذا كنت تشعر بالتوتر، فحاول أن تمارس بعض التمارين الرياضية أو التأمل. تذكر أن العناية بنفسك مهمة أيضًا. إذا كنت تشعر بالتوتر، فحاول أن تتحدث إلى شخص ما عن مشاعرك. لا تنسَ أن تأخذ فترات راحة منتظمة وأن تحافظ على ترطيب جسمك. إذا كنت تشعر بالتوتر، فحاول أن تأخذ استراحة قصيرة أو تذهب في نزهة لتجديد نشاطك. إذا كنت تشعر بالتوتر، فحاول أن تمارس بعض التمارين الرياضية أو التأمل. تذكر أن العناية بنفسك مهمة أيضًا. إذا كنت تشعر بالتوتر، فحاول أن تتحدث إلى شخص ما عن مشاعرك. لا تنسَ أن تأخذ فترات راحة منتظمة وأن تحافظ على ترطيب جسمك. إذا كنت تشعر بالتوتر، فحاول أن تأخذ استراحة قصيرة أو تذهب في نزهة لتجديد نشاطك. إذا كنت تشعر بالتوتر، فحاول أن تمارس بعض التمارين الرياضية أو التأمل. تذكر أن العناية بنفسك مهمة أيضًا. إذا كنت تشعر بالتوتر، فحاول أن تتحدث إلى شخص ما عن مشاعرك. لا تنسَ أن تأخذ فترات راحة منتظمة وأن تحافظ على ترطيب جسمك. إذا كنت تشعر بالتوتر، فحاول أن تأخذ استراحة قصيرة أو تذهب في نزهة لتجديد نشاطك. إذا كنت تشعر بالتوتر، فحاول أن تمارس بعض التمارين الرياضية أو التأمل. تذكر أن العناية بنفسك مهمة أيضًا. إذا كنت تشعر بالتوتر، فحاول أن تتحدث إلى شخص ما عن مشاعرك. لا تنسَ أن تأخذ فترات راحة منتظمة وأن تحافظ على ترطيب جسمك. إذا كنت تشعر"], ["Translate to Egyptian Arabic: I am going to the market to buy some vegetables.", "أنا ذاهب إلى السوق لشراء بعض الخضروات.\n\n(ملاحظة: هذا النص مكتوب باللغة العربية الفصحى، وليس باللغة العامية المصرية. ومع ذلك، فإن الترجمة إلى اللغة العامية المصرية ستكون: \"أنا ذاهب إلى السوق لشراء بعض الخضروات.\")\n\n(ملاحظة: هذا النص مكتوب باللغة العربية الفصحى، وليس باللغة العامية المصرية. ومع ذلك، فإن الترجمة إلى اللغة العامية المصرية ستكون: \"أنا ذاهب إلى السوق لشراء بعض الخضروات.\")\n\n(ملاحظة: هذا النص مكتوب باللغة العربية الفصحى، وليس باللغة العامية المصرية. ومع ذلك، فإن الترجمة إلى اللغة العامية المصرية ستكون: \"أنا ذاهب إلى السوق لشراء بعض الخضروات.\")\n\n(ملاحظة: هذا النص مكتوب باللغة العربية الفصحى، وليس باللغة العامية المصرية. ومع ذلك، فإن الترجمة إلى اللغة العامية المصرية ستكون: \"أنا ذاهب إلى السوق لشراء بعض الخضروات.\")\n\n(ملاحظة: هذا النص مكتوب باللغة العربية الفصحى، وليس باللغة العام"], ["ترجم للإنجليزي: مفيش حاجة تيجي بالساهل في الدنيا دي.", "لا شيء يأتي بسهولة في هذا العالم.\n\n(ملاحظة: هذه ترجمة مباشرة، ولكن في العامية المصرية، قد يقول شخص ما: \"لا شيء يأتي بسهولة في هذا العالم\" أو \"لا شيء يأتي بسهولة في هذا العالم\".)\n\n(ملاحظة: هذه ترجمة مباشرة، ولكن في العامية المصرية، قد يقول شخص ما: \"لا شيء يأتي بسهولة في هذا العالم\" أو \"لا شيء يأتي بسهولة في هذا العالم\".)\n\n(ملاحظة: هذه ترجمة مباشرة، ولكن في العامية المصرية، قد يقول شخص ما: \"لا شيء يأتي بسهولة في هذا العالم\" أو \"لا شيء يأتي بسهولة في هذا العالم\".)\n\n(ملاحظة: هذه ترجمة مباشرة، ولكن في العامية المصرية، قد يقول شخص ما: \"لا شيء يأتي بسهولة في هذا العالم\" أو \"لا شيء يأتي بسهولة في هذا العالم\".)\n\n(ملاحظة: هذه ترجمة مباشرة، ولكن في العامية المصرية، قد يقول شخص ما: \"لا شيء يأتي بسهولة في هذا العالم\" أو \"لا شيء يأتي بسهولة في هذا العالم\".)\n\n(ملاحظة: هذه ترجمة مباشرة، ولكن في العامية المصرية، قد يقول شخص ما: \"لا شيء يأتي بسهولة في هذا العالم\" أو \"لا شيء يأتي بسهولة في هذا العالم\".)"], ["اكتبلي رسالة قصيرة لصاحبي أعتذر له إني اتأخرت على الميعاد.", "يا صديقي، أنا آسف جداً على التأخير. كنت عالقاً في الزحام. سأكون هناك قريباً. لا تقلق. \ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd"], ["إيه الفرق بين القطر والمترو في مصر؟", "القطر هو القطار الذي يربط بين المدن، مثل القطار الذي يذهب من القاهرة إلى الإسكندرية. أما المترو فهو القطار الذي يذهب تحت الأرض في المدن، مثل مترو القاهرة. الفرق هو أن القطار يذهب على الأرض بين المدن، بينما المترو يذهب تحت الأرض في المدينة. كلاهما وسيلة نقل، لكن القطار يذهب لمسافات أطول، بينما المترو يذهب لمسافات أقصر داخل المدينة. كلاهما مفيد، لكن القطار أكثر ملاءمة للسفر بين المدن، بينما المترو أكثر ملاءمة للسفر داخل المدينة. كلاهما وسيلة نقل، لكن القطار يذهب لمسافات أطول، بينما المترو يذهب لمسافات أقصر داخل المدينة. كلاهما مفيد، لكن القطار أكثر ملاءمة للسفر بين المدن، بينما المترو أكثر ملاءمة للسفر داخل المدينة. كلاهما وسيلة نقل، لكن القطار يذهب لمسافات أطول، بينما المترو يذهب لمسافات أقصر داخل المدينة. كلاهما مفيد، لكن القطار أكثر ملاءمة للسفر بين المدن، بينما المترو أكثر ملاءمة للسفر داخل المدينة. كلاهما وسيلة نقل، لكن القطار يذهب لمسافات أطول، بينما المترو يذهب لمسافات أقصر داخل المدينة. كلاهما مفيد، لكن القطار أكثر ملاءمة للسفر بين المدن، بينما المترو أكثر ملاءمة للسفر داخل المدينة. كلاهما وسيلة نقل، لكن القطار يذهب لمسافات أطول، بينما المترو يذهب لمسافات أقصر داخل المدينة. كلاهما مفيد، لكن القطار أكثر ملاءمة للسفر بين المدن"], ["What is the capital of France? Answer in Egyptian Arabic.", "باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا. باريس هي عاصمة فرنسا."]]
+};
+
+const DEFAULT_MODEL = "gemma-4-e2b-it";
+const state = { selected: [DEFAULT_MODEL], open: null };   // open: null = all open at start
+
+const $ = (id) => document.getElementById(id);
+const hot = self.claude?.hot;
+
+function questions() {
+  // Every distinct question across all loaded models, in first-seen order. Answers are matched by question text.
+  const seen = [];
+  for (const rows of Object.values(DATA)) for (const [q] of rows) if (!seen.includes(q)) seen.push(q);
+  return seen;
+}
+
+function renderChips() {
+  const box = $("chips");
+  box.replaceChildren();
+  for (const name of Object.keys(DATA)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = name;
+    b.setAttribute("aria-pressed", String(state.selected.includes(name)));
+    b.addEventListener("click", () => {
+      const i = state.selected.indexOf(name);
+      if (i >= 0 && state.selected.length > 1) state.selected.splice(i, 1);   // keep at least one model shown
+      else if (i < 0) state.selected.push(name);
+      renderChips(); renderList(); save();
+    });
+    box.appendChild(b);
+  }
+  $("summary").textContent =
+    `${questions().length} questions, ${Object.keys(DATA).length} models. Pick models to compare their answers.`;
+}
+
+function renderList() {
+  const list = $("list");
+  const wasOpen = new Set([...list.querySelectorAll("details[open]")].map((d) => d.dataset.i));
+  const firstDraw = list.childElementCount === 0;
+  list.replaceChildren();
+  questions().forEach((q, i) => {
+    const d = document.createElement("details");
+    d.className = "q";
+    d.dataset.i = String(i);
+    if (firstDraw || wasOpen.has(String(i))) d.open = true;   // everything is open at rest
+    const s = document.createElement("summary");
+    s.innerHTML = '<span class="num"></span><span class="qtext" dir="auto"></span><span class="caret" aria-hidden="true">&#9656;</span>';
+    s.querySelector(".num").textContent = String(i + 1);
+    s.querySelector(".qtext").textContent = q;
+    d.appendChild(s);
+    const grid = document.createElement("div");
+    grid.className = "answers";
+    for (const name of state.selected) {
+      const item = DATA[name]?.find((row) => row[0] === q);
+      const card = document.createElement("div");
+      card.className = "ans";
+      const h = document.createElement("h3");
+      h.textContent = name;
+      const p = document.createElement("p");
+      p.dir = "auto";
+      p.textContent = item ? item[1] : "(this model was not asked this question)";
+      card.append(h, p);
+      grid.appendChild(card);
+    }
+    d.appendChild(grid);
+    list.appendChild(d);
+  });
+}
+
+function setAll(open) { document.querySelectorAll("details.q").forEach((d) => (d.open = open)); }
+$("expand").addEventListener("click", () => setAll(true));
+$("collapse").addEventListener("click", () => setAll(false));
+
+// Load another quick_look_answers.json (same shape): its models are added as new chips.
+$("file-in").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const extra = JSON.parse(await file.text());
+    for (const [name, rows] of Object.entries(extra)) {
+      if (Array.isArray(rows)) DATA[name] = rows;
+    }
+    renderChips(); renderList();
+  } catch (err) {
+    $("summary").textContent = "That file is not a valid answers file (expected JSON: model name to a list of [question, answer]).";
+  }
+  e.target.value = "";
+});
+
+function save() { hot?.snapshot(() => ({ selected: state.selected })); }
+
+function start(saved) {
+  if (Array.isArray(saved?.selected)) {
+    const ok = saved.selected.filter((n) => n in DATA);
+    if (ok.length) state.selected = ok;
+  }
+  renderChips();
+  renderList();
+  save();
+}
+if (hot?.ready) hot.ready(start); else start({});
+</script>
+</body>
+</html>
