@@ -70,6 +70,18 @@ models:
     verified: true
     quantization: none
 
+  - name: gemma-4-e4b-it
+    model_id: google/gemma-4-E4B-it
+    gated: "no"
+    verified: true
+    notes: Small Gemma 4 model; may need a recent transformers. Check with the smoke run.
+
+  - name: gemma-4-e2b-it
+    model_id: google/gemma-4-E2B-it
+    gated: "no"
+    verified: true
+    notes: Smallest Gemma 4 model; useful as a low-cost comparison point.
+
   # Tiny model used by --smoke-test (also runs on CPU).
   - name: qwen2.5-0.5b-instruct
     model_id: Qwen/Qwen2.5-0.5B-Instruct
