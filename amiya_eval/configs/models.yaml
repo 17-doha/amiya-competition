@@ -1,0 +1,81 @@
+# Candidate base models for the AMIYA 2027 closed track (<= 10B parameters).
+# Token: read from the HF_TOKEN environment variable only (never put it in this file).
+#
+# Fields
+#   name                 short folder name used in results/<name>/...
+#   model_id             Hugging Face repo id
+#   use_chat_template    true: send chat messages through the tokenizer's chat template
+#   dtype                float16 | bfloat16 | float32   (float16 is the safe choice on a T4)
+#   quantization         none | 4bit | 8bit            (bitsandbytes, HF backend only)
+#   max_context          prompt + generated tokens are capped to this (prompts are cut on the left)
+#   supports_system_role true | false | auto (auto = try, fall back if the template rejects it)
+#   trust_remote_code    allow custom modelling code from the repo
+#   batch_size           prompts per generate() call on the HF backend
+#   gated                access status checked on the Hub on 2026-12-15 (info only)
+#   verified             whether the repo id was confirmed to exist without a token
+defaults:
+  use_chat_template: true
+  dtype: float16
+  quantization: none
+  max_context: 8192
+  supports_system_role: auto
+  trust_remote_code: false
+  batch_size: 8
+
+models:
+  - name: llama-3.1-8b-instruct
+    model_id: meta-llama/Llama-3.1-8B-Instruct
+    gated: "manual approval"
+    verified: true
+    notes: Baseline used by the organizers.
+
+  - name: falcon-h1-arabic-7b-instruct
+    model_id: tiiuae/Falcon-H1-Arabic-7B-Instruct
+    gated: unknown
+    verified: false
+    notes: >
+      NOT FOUND by the public Hub API without a token (it answers 401 for
+      private and for missing repos alike). Run scripts/verify_models.py with
+      your HF_TOKEN. If the id is wrong, edit it here. The general
+      tiiuae/Falcon-H1-7B-Instruct does exist (public) and is listed below.
+
+  - name: falcon-h1-7b-instruct
+    model_id: tiiuae/Falcon-H1-7B-Instruct
+    gated: "no"
+    verified: true
+    enabled: false   # fallback in case the Arabic-specific repo id cannot be found
+    notes: General multilingual Falcon-H1 (needs transformers >= 4.53).
+
+  - name: jais-2-8b-chat
+    model_id: inception42/Jais-2-8B-Chat
+    gated: "auto approval (accept the licence on the model page)"
+    verified: true
+    trust_remote_code: true
+    notes: Newer architecture; may need a recent transformers. Check with the smoke run.
+
+  - name: aya-expanse-8b
+    model_id: CohereLabs/aya-expanse-8b
+    gated: "auto approval"
+    verified: true
+
+  - name: allam-7b-instruct-preview
+    model_id: humain-ai/ALLaM-7B-Instruct-preview
+    gated: "no"
+    verified: true
+    notes: The old id ALLaM-AI/ALLaM-7B-Instruct-preview redirects here.
+
+  - name: fanar-1-9b-instruct
+    model_id: QCRI/Fanar-1-9B-Instruct
+    gated: "no"
+    verified: true
+    quantization: none
+
+  # Tiny model used by --smoke-test (also runs on CPU).
+  - name: qwen2.5-0.5b-instruct
+    model_id: Qwen/Qwen2.5-0.5B-Instruct
+    gated: "no"
+    verified: true
+    enabled: false
+    dtype: float32
+    max_context: 4096
+    batch_size: 5

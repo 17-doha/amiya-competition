@@ -1,0 +1,26 @@
+# Secrets: the Hugging Face token lives here and must never be committed
+.env
+.env.*
+*.token
+
+# Environments, caches, logs
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+nohup.out
+
+# Separate repo, cloned next to this one (see HANDOFF.md for the clone command)
+al-qasida/
+
+# Downloaded datasets / model files / scorer caches
+*.tar.gz
+*.safetensors
+*.adi2_cache.json
+
+# Throwaway smoke-test output
+results_smoke/
+scores_smoke/
+reports_smoke/
+review_smoke/

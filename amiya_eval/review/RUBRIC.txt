@@ -1,0 +1,10 @@
+Fluency (1-5):
+  5 indistinguishable from native Arabic
+  4 understandable but probably not native
+  3 clearly not native, or recurrent disfluency
+  2 mostly not fluent
+  1 not fluent, or not Arabic
+Adherence to the instruction (1-3):
+  3 fulfills the request completely
+  2 partially
+  1 not at all
